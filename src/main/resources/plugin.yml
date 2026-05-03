@@ -3,6 +3,7 @@ version: '1.0'
 main: net.ndgwebdesign.parkCore.ParkCore
 api-version: '1.21'
 authors: [ FriendsparkMC, NDG-webdesign ]
+softdepend: [WorldEdit]
 
 permissions:
   parkcore.admin:
@@ -18,6 +19,7 @@ permissions:
         parkcore.admin.gui: true
         parkcore.gamemode: true
         parkcore.reload: true
+        parkcore.audio.admin: true
 
   parkcore.visitor:
     description: Visitor permission for ParkCore
@@ -88,6 +90,10 @@ permissions:
     description: Allows reloading ParkCore
     default: op
 
+  parkcore.audio.admin:
+    description: Manage ParkCore audio regions
+    default: op
+
 commands:
   parkcore:
     description: main command of ParkCore
@@ -96,6 +102,9 @@ commands:
   warp:
     description: the warp system of ParkCore
     usage: /warp
+  audio:
+    description: Connect to the ParkCore audio web client
+    usage: /audio
 
   gms:
     description: Set your gamemode to survival

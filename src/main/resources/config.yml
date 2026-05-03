@@ -4,3 +4,14 @@ api:
 
 map:
   websocket_port: 9090
+
+audio:
+  web_url: "http://localhost:3000"
+  api_key: "secret"
+  websocket_path: "/api/parkcore/audio/ws"
+  scan_ticks: 10
+  debug: false
+  connect_timeout_ms: 3000
+  read_timeout_ms: 10000
+  send_join_message: true
+  join_message: "&aConnect to audio server: &e{audio_url}"

@@ -161,7 +161,7 @@ public class AudioRegionManager {
             String url = config.getString(base + ".url");
             boolean loop = config.getBoolean(base + ".loop", false);
 
-            if (world == null || url == null || url.isBlank()) {
+            if (world == null) {
                 continue;
             }
 

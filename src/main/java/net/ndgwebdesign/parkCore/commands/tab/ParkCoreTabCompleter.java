@@ -2,6 +2,7 @@ package net.ndgwebdesign.parkCore.commands.tab;
 
 import net.ndgwebdesign.parkCore.managers.AttractionManager;
 import net.ndgwebdesign.parkCore.managers.RankManager;
+import net.ndgwebdesign.parkCore.audio.AudioRegionManager;
 import net.ndgwebdesign.parkCore.objects.Attraction;
 import net.ndgwebdesign.parkCore.objects.Rank;
 import org.bukkit.command.Command;
@@ -19,17 +20,17 @@ public class ParkCoreTabCompleter implements TabCompleter {
             CommandSender sender,
             Command command,
             String alias,
-            String[] args
-    ) {
+            String[] args) {
 
         List<String> completions = new ArrayList<>();
 
         /* ===================== */
-        /* /parkcore             */
+        /* /parkcore */
         /* ===================== */
         if (args.length == 1) {
             completions.add("att");
             completions.add("attraction");
+            completions.add("audio");
             completions.add("help");
             completions.add("rank");
             completions.add("reload");
@@ -38,7 +39,7 @@ public class ParkCoreTabCompleter implements TabCompleter {
         }
 
         /* ===================== */
-        /* /parkcore att ...     */
+        /* /parkcore att ... */
         /* ===================== */
         if (args[0].equalsIgnoreCase("att")
                 || args[0].equalsIgnoreCase("attraction")) {
@@ -57,13 +58,12 @@ public class ParkCoreTabCompleter implements TabCompleter {
                         AttractionManager.getAll().stream()
                                 .map(Attraction::getName)
                                 .collect(Collectors.toList()),
-                        args[2]
-                );
+                        args[2]);
             }
         }
 
         /* ===================== */
-        /* /parkcore rank ...    */
+        /* /parkcore rank ... */
         /* ===================== */
         if (args[0].equalsIgnoreCase("rank")) {
 
@@ -80,8 +80,7 @@ public class ParkCoreTabCompleter implements TabCompleter {
                         RankManager.getAllRanks().stream()
                                 .map(Rank::getName)
                                 .collect(Collectors.toList()),
-                        args[2]
-                );
+                        args[2]);
             }
 
             // /parkcore rank perm <sub>
@@ -98,8 +97,48 @@ public class ParkCoreTabCompleter implements TabCompleter {
                         RankManager.getAllRanks().stream()
                                 .map(Rank::getName)
                                 .collect(Collectors.toList()),
-                        args[3]
-                );
+                        args[3]);
+            }
+        }
+
+        /* ===================== */
+        /* /parkcore audio ... */
+        /* ===================== */
+        if (args[0].equalsIgnoreCase("audio")) {
+            if (args.length == 2) {
+                completions.add("play");
+                completions.add("playregion");
+                completions.add("region");
+                return filter(completions, args[1]);
+            }
+
+            if (args.length == 3 && args[1].equalsIgnoreCase("playregion")) {
+                return filter(AudioRegionManager.getRegionNames(), args[2]);
+            }
+
+            if (args.length == 3 && args[1].equalsIgnoreCase("region")) {
+                completions.add("pos1");
+                completions.add("pos2");
+                completions.add("create");
+                completions.add("worldedit");
+                completions.add("we");
+                completions.add("delete");
+                completions.add("list");
+                return filter(completions, args[2]);
+            }
+
+            if (args.length >= 5
+                    && args[1].equalsIgnoreCase("region")
+                    && (args[2].equalsIgnoreCase("create")
+                            || args[2].equalsIgnoreCase("worldedit")
+                            || args[2].equalsIgnoreCase("we"))) {
+                completions.add("true");
+                completions.add("false");
+                return filter(completions, args[args.length - 1]);
+            }
+
+            if (args.length == 4 && args[1].equalsIgnoreCase("region") && args[2].equalsIgnoreCase("delete")) {
+                return filter(AudioRegionManager.getRegionNames(), args[3]);
             }
         }
 
@@ -107,7 +146,7 @@ public class ParkCoreTabCompleter implements TabCompleter {
     }
 
     /* ===================== */
-    /* Utils                 */
+    /* Utils */
     /* ===================== */
 
     private List<String> filter(List<String> list, String input) {

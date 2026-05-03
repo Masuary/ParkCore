@@ -4,6 +4,7 @@ import net.ndgwebdesign.parkCore.api.ApiServer;
 import net.ndgwebdesign.parkCore.commands.GamemodeCommand;
 import net.ndgwebdesign.parkCore.commands.ParkCoreCommand;
 import net.ndgwebdesign.parkCore.commands.WarpCommand;
+import net.ndgwebdesign.parkCore.commands.sub.AudioCommand;
 import net.ndgwebdesign.parkCore.commands.tab.ParkCoreTabCompleter;
 import net.ndgwebdesign.parkCore.listeners.*;
 import net.ndgwebdesign.parkCore.managers.AttractionConfigManager;
@@ -26,6 +27,8 @@ public final class ParkCore extends JavaPlugin {
     private FileConfiguration menuConfig;
 
     private ApiServer apiServer;
+
+    private AudioCommand audioCommand;
 
     @Override
     public void onEnable() {
@@ -50,6 +53,8 @@ public final class ParkCore extends JavaPlugin {
         // Register Commands
         getCommand("parkcore").setExecutor(new ParkCoreCommand());
         getCommand("warp").setExecutor(new WarpCommand());
+        audioCommand = new AudioCommand();
+        // getCommand("audio").setExecutor(audioCommand);
 
         getCommand("gmc").setExecutor(new GamemodeCommand());
         getCommand("gms").setExecutor(new GamemodeCommand());
@@ -63,6 +68,7 @@ public final class ParkCore extends JavaPlugin {
         Bukkit.getPluginManager().registerEvents(new MenuClickListener(), this);
         Bukkit.getPluginManager().registerEvents(new AttractionMenuClickListener(), this);
         Bukkit.getPluginManager().registerEvents(new AttractionSignCreateListener(), this);
+        Bukkit.getPluginManager().registerEvents(new AudioRegionListener(), this);
 
         // rank events
         Bukkit.getPluginManager().registerEvents(new PlayerJoinRankListener(), this);
@@ -165,6 +171,7 @@ public final class ParkCore extends JavaPlugin {
     private void loadAllConfigFiles() {
         loadConfigFile("config.yml");
         loadConfigFile("attractions.yml");
+        loadConfigFile("audio.yml");
         loadConfigFile("warps.yml");
 
         loadConfigFile("Ranks/ranks.yml");
