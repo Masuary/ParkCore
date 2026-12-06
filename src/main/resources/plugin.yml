@@ -1,31 +1,42 @@
 name: ParkCore
-version: '1.0'
+version: '${project.version}'
 main: net.ndgwebdesign.parkCore.ParkCore
 api-version: '1.21'
 authors: [ FriendsparkMC, NDG-webdesign ]
-softdepend: [WorldEdit]
+softdepend: [ WorldEdit, RideOperate ]
 
 permissions:
   parkcore.admin:
     description: Admin permission for ParkCore
     default: op
     children:
-        parkcore.warp.create: true
-        parkcore.warp.delete: true
-        parkcore.rank.gui: true
-        parkcore.rank.create: true
-        parkcore.rank.delete: true
-        parkcore.rank.permission: true
-        parkcore.admin.gui: true
-        parkcore.gamemode: true
-        parkcore.reload: true
-        parkcore.audio.admin: true
+      parkcore.attraction: true
+      parkcore.sign.create: true
+      parkcore.warp.create: true
+      parkcore.warp.delete: true
+      parkcore.rank.gui: true
+      parkcore.rank.create: true
+      parkcore.rank.delete: true
+      parkcore.rank.set: true
+      parkcore.rank.info: true
+      parkcore.rank.permission: true
+      parkcore.admin.gui: true
+      parkcore.gamemode: true
+      parkcore.reload: true
+      parkcore.audio.admin: true
+      parkcore.audio.play: true
+      parkcore.staff: true
 
   parkcore.visitor:
     description: Visitor permission for ParkCore
     default: true
     children:
       parkcore.warp.use: true
+      parkcore.audio.use: true
+
+  parkcore.staff:
+    description: Staff permission for ParkCore
+    default: op
 
   parkcore.gamemode:
     description: Gamemode permission for ParkCore
@@ -36,7 +47,14 @@ permissions:
       parkcore.gm.gma: true
       parkcore.gm.gmsp: true
 
-#  normal permissions
+  parkcore.attraction:
+    description: Manage ParkCore attractions
+    default: op
+
+  parkcore.sign.create:
+    description: Create ParkCore attraction status signs
+    default: op
+
   parkcore.warp.use:
     description: Permission to use warps
     default: true
@@ -46,8 +64,8 @@ permissions:
     default: op
 
   parkcore.warp.delete:
-      description: Permission to delete warps
-      default: op
+    description: Permission to delete warps
+    default: op
 
   parkcore.rank.gui:
     description: Access to Rank GUI
@@ -61,6 +79,14 @@ permissions:
     description: Delete rank
     default: op
 
+  parkcore.rank.set:
+    description: Assign rank to players
+    default: op
+
+  parkcore.rank.info:
+    description: View player rank and permission info
+    default: op
+
   parkcore.rank.permission:
     description: Manage rank permissions
     default: op
@@ -69,7 +95,6 @@ permissions:
     description: Access to Admin GUI
     default: op
 
-#  gamemode permissions
   parkcore.gm.gms:
     description: Permission to use /gms
     default: op
@@ -90,22 +115,30 @@ permissions:
     description: Allows reloading ParkCore
     default: op
 
+  parkcore.audio.use:
+    description: Connect to the ParkCore audio web client
+    default: true
+
+  parkcore.audio.play:
+    description: Play ad-hoc audio URLs
+    default: op
+
   parkcore.audio.admin:
     description: Manage ParkCore audio regions
     default: op
 
 commands:
   parkcore:
-    description: main command of ParkCore
+    description: Main command of ParkCore
     usage: /parkcore
-    aliases: [pc, park]
+    aliases: [ pc, park ]
   warp:
-    description: the warp system of ParkCore
+    description: The warp system of ParkCore
     usage: /warp
   audio:
     description: Connect to the ParkCore audio web client
     usage: /audio
-
+    permission: parkcore.audio.use
   gms:
     description: Set your gamemode to survival
     usage: /gms

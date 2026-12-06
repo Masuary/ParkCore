@@ -1,8 +1,13 @@
 package net.ndgwebdesign.parkCore.listeners;
 
+import net.ndgwebdesign.parkCore.ParkCore;
 import net.ndgwebdesign.parkCore.functions.UI.AttractionMenu;
-import net.ndgwebdesign.parkCore.managers.AttractionConfigManager;
+import net.ndgwebdesign.parkCore.functions.UI.ParkMenuHolder;
 import net.ndgwebdesign.parkCore.managers.WarpManager;
+import net.ndgwebdesign.parkCore.objects.Warp;
+import net.ndgwebdesign.parkCore.utils.ComponentUtil;
+import org.bukkit.Bukkit;
+import org.bukkit.Location;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
@@ -12,45 +17,68 @@ public class AttractionMenuClickListener implements Listener {
 
     @EventHandler
     public void onClick(InventoryClickEvent event) {
-
-        if (!(event.getWhoClicked() instanceof Player player))
+        if (!(event.getWhoClicked() instanceof Player player)) {
             return;
-        if (!event.getView().getTitle().startsWith("§6Attractions"))
+        }
+        if (!(event.getInventory().getHolder() instanceof ParkMenuHolder holder)) {
             return;
-
-        event.setCancelled(true);
-
-        if (event.getCurrentItem() == null)
-            return;
-        if (event.getCurrentItem().getItemMeta() == null)
-            return;
-
-        int slot = event.getSlot();
-
-        // Region klikken (bovenste rij)
-        if (slot <= 8) {
-            String region = event.getCurrentItem()
-                    .getItemMeta()
-                    .getDisplayName()
-                    .replace("§e", "");
-
-            if (AttractionConfigManager.regionExists(region)) {
-                AttractionMenu.open(player, region);
-            }
+        }
+        if (holder.getType() != ParkMenuHolder.MenuType.ATTRACTIONS) {
             return;
         }
 
-        // Attraction click
-        if (slot >= 9 && slot <= 44) {
-            String attractionName = event.getCurrentItem()
-                    .getItemMeta()
-                    .getDisplayName()
-                    .replace("§e", "");
+        event.setCancelled(true);
+        if (event.getClickedInventory() != event.getView().getTopInventory()) {
+            return;
+        }
 
-            if (WarpManager.exists(attractionName)) {
-                player.teleport(WarpManager.getWarp(attractionName).getLocation());
+        String action = holder.getSlotAction(event.getSlot());
+        if (action == null) {
+            return;
+        }
+
+        switch (action) {
+            case AttractionMenu.ACTION_REGION -> {
+                String region = holder.getSlotValue(event.getSlot());
+                if (region != null) {
+                    Bukkit.getScheduler().runTask(ParkCore.getInstance(), () -> AttractionMenu.open(player, region, 0));
+                }
             }
-
+            case AttractionMenu.ACTION_PREV ->
+                    Bukkit.getScheduler().runTask(ParkCore.getInstance(),
+                            () -> AttractionMenu.open(player, holder.getRegionName(), holder.getPage() - 1));
+            case AttractionMenu.ACTION_NEXT ->
+                    Bukkit.getScheduler().runTask(ParkCore.getInstance(),
+                            () -> AttractionMenu.open(player, holder.getRegionName(), holder.getPage() + 1));
+            case AttractionMenu.ACTION_ATTRACTION -> {
+                if (!player.hasPermission("parkcore.warp.use")) {
+                    player.sendMessage(ComponentUtil.legacy("&cYou don't have permission to use warps."));
+                    return;
+                }
+                String attractionName = holder.getSlotValue(event.getSlot());
+                if (attractionName == null) {
+                    return;
+                }
+                Warp warp = WarpManager.getWarp(attractionName);
+                if (warp == null) {
+                    player.sendMessage(ComponentUtil.legacy("&cNo warp found for attraction &e" + attractionName));
+                    return;
+                }
+                Location target = warp.getLocation();
+                if (target == null || target.getWorld() == null) {
+                    player.sendMessage(ComponentUtil.legacy("&cThe destination world for &e" + attractionName + " &cis not loaded."));
+                    return;
+                }
+                Bukkit.getScheduler().runTask(ParkCore.getInstance(), () -> {
+                    if (player.isOnline()) {
+                        player.closeInventory();
+                        player.teleport(target);
+                        player.sendMessage(ComponentUtil.legacy("&aTeleported to &e" + attractionName + "&a."));
+                    }
+                });
+            }
+            default -> {
+            }
         }
     }
 }

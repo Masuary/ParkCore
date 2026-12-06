@@ -3,24 +3,39 @@ package net.ndgwebdesign.parkCore.utils;
 import net.ndgwebdesign.parkCore.objects.Rank;
 import org.bukkit.entity.Player;
 
-import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 
-public class PermissionSearchSession {
+public final class PermissionSearchSession {
 
-    private static final Map<UUID, Rank> searching = new HashMap<>();
+    private static final Map<UUID, String> searching = new ConcurrentHashMap<>();
 
-    public static void start(Player player, Rank rank) {
-        searching.put(player.getUniqueId(), rank);
-        player.sendMessage("§eTyp een zoekterm in de chat (§ccancel§e om te stoppen)");
+    private PermissionSearchSession() {
     }
 
-    public static Rank get(Player player) {
+    public static void start(Player player, Rank rank) {
+        searching.put(player.getUniqueId(), rank.getName());
+        player.sendMessage(ComponentUtil.legacy("&eType a search query in chat &7(or type &ccancel&7)."));
+    }
+
+    public static String getRankName(Player player) {
         return searching.get(player.getUniqueId());
+    }
+
+    public static boolean isSearching(Player player) {
+        return searching.containsKey(player.getUniqueId());
     }
 
     public static void stop(Player player) {
         searching.remove(player.getUniqueId());
+    }
+
+    public static void clear(UUID uuid) {
+        searching.remove(uuid);
+    }
+
+    public static void clearAll() {
+        searching.clear();
     }
 }

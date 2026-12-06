@@ -16,15 +16,16 @@ menu:
       slot: 15
       name: "&dAudio"
       lore:
-        - "&7Open Audio menu"
+        - "&7Connect to audio server"
+      permission: parkcore.audio.use
       action: COMMAND
       command: audio
 
     admin_manager:
       material: NAME_TAG
       slot: 22
-      name: "&bRank Manager"
+      name: "&bAdmin Menu"
       lore:
-        - "&7Manage ranks"
+        - "&7Manage ranks and permissions"
       permission: parkcore.admin.gui
       action: ADMIN_GUI

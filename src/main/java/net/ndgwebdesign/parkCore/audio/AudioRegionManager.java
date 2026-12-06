@@ -1,6 +1,7 @@
 package net.ndgwebdesign.parkCore.audio;
 
 import net.ndgwebdesign.parkCore.ParkCore;
+import net.ndgwebdesign.parkCore.utils.ComponentUtil;
 import org.bukkit.Location;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.FileConfiguration;
@@ -9,180 +10,182 @@ import org.bukkit.configuration.file.YamlConfiguration;
 import java.io.File;
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.logging.Level;
 
-public class AudioRegionManager {
+public final class AudioRegionManager {
 
     private static final Map<String, AudioRegion> regions = new LinkedHashMap<>();
+    private static final Map<String, List<AudioRegion>> regionsByWorld = new LinkedHashMap<>();
     private static File file;
     private static FileConfiguration config;
 
-    public static void setup() {
-        if (config != null) {
-            return;
-        }
+    private AudioRegionManager() {
+    }
 
-        file = new File(ParkCore.getInstance().getDataFolder(), "audio.yml");
+    public static void setup() {
+        ParkCore plugin = ParkCore.getInstance();
+        file = new File(plugin.getDataFolder(), "audio.yml");
         if (!file.exists()) {
-            try {
-                file.getParentFile().mkdirs();
-                file.createNewFile();
-            } catch (IOException e) {
-                ParkCore.getInstance().getLogger().warning("Could not create audio.yml: " + e.getMessage());
-            }
+            plugin.saveResource("audio.yml", false);
         }
 
         config = YamlConfiguration.loadConfiguration(file);
-
-        if (config.getConfigurationSection("audio") == null) {
-            config.createSection("audio");
-        }
         if (config.getConfigurationSection("audio.regions") == null) {
             config.createSection("audio.regions");
+            saveConfig();
         }
-
-        saveConfig();
         loadRegions();
     }
 
     public static void reload() {
-        setup();
+        if (file == null) {
+            setup();
+            return;
+        }
         config = YamlConfiguration.loadConfiguration(file);
+        if (config.getConfigurationSection("audio.regions") == null) {
+            config.createSection("audio.regions");
+        }
         loadRegions();
     }
 
-    public static List<String> getRegionNames() {
-        setup();
-        return new ArrayList<>(regions.keySet());
+    public static void shutdown() {
+        regions.clear();
+        regionsByWorld.clear();
+        config = null;
+        file = null;
     }
 
-    public static AudioRegion getRegion(String name) {
-        setup();
-        if (name == null) {
-            return null;
+    public static boolean addRegion(String name, String world, int x1, int y1, int z1, int x2, int y2, int z2,
+            String audioUrl, boolean loop) {
+        if (config == null) {
+            setup();
         }
-        return regions.get(name.toLowerCase());
-    }
-
-    public static boolean createRegion(String name, String world, int minX, int minY, int minZ, int maxX, int maxY,
-            int maxZ, String audioUrl, boolean loop) {
-        setup();
-
-        String key = name.toLowerCase();
-        if (regions.containsKey(key)) {
+        if (!ComponentUtil.isValidKey(name) || world == null || world.isBlank()) {
             return false;
         }
 
-        String base = "audio.regions." + key;
-        config.set(base + ".world", world);
-        config.set(base + ".min.x", minX);
-        config.set(base + ".min.y", minY);
-        config.set(base + ".min.z", minZ);
-        config.set(base + ".max.x", maxX);
-        config.set(base + ".max.y", maxY);
-        config.set(base + ".max.z", maxZ);
-        config.set(base + ".url", audioUrl);
-        config.set(base + ".loop", loop);
+        String key = name.toLowerCase(Locale.ROOT);
+        int minX = Math.min(x1, x2);
+        int minY = Math.min(y1, y2);
+        int minZ = Math.min(z1, z2);
+        int maxX = Math.max(x1, x2);
+        int maxY = Math.max(y1, y2);
+        int maxZ = Math.max(z1, z2);
+
+        String path = "audio.regions." + key;
+        config.set(path + ".world", world);
+        config.set(path + ".min.x", minX);
+        config.set(path + ".min.y", minY);
+        config.set(path + ".min.z", minZ);
+        config.set(path + ".max.x", maxX);
+        config.set(path + ".max.y", maxY);
+        config.set(path + ".max.z", maxZ);
+        config.set(path + ".url", audioUrl);
+        config.set(path + ".loop", loop);
 
         saveConfig();
-        loadRegions();
-        return true;
-    }
-
-    public static boolean updateRegionAudio(String name, String audioUrl, Boolean loop) {
-        setup();
-
-        String key = name.toLowerCase();
-        if (!regions.containsKey(key)) {
-            return false;
-        }
-
-        String base = "audio.regions." + key;
-        config.set(base + ".url", audioUrl);
-
-        if (loop != null) {
-            config.set(base + ".loop", loop);
-        }
-
-        saveConfig();
-        loadRegions();
+        AudioRegion region = new AudioRegion(key, world, minX, minY, minZ, maxX, maxY, maxZ, audioUrl, loop);
+        regions.put(key, region);
+        rebuildWorldIndex();
         return true;
     }
 
     public static boolean deleteRegion(String name) {
-        setup();
-
-        String key = name.toLowerCase();
+        if (config == null) {
+            setup();
+        }
+        if (name == null) {
+            return false;
+        }
+        String key = name.toLowerCase(Locale.ROOT);
         if (!regions.containsKey(key)) {
             return false;
         }
 
-        config.set("audio.regions." + key, null);
+        regions.remove(key);
+        ConfigurationSection section = config.getConfigurationSection("audio.regions");
+        if (section != null) {
+            for (String existingKey : new ArrayList<>(section.getKeys(false))) {
+                if (existingKey.equalsIgnoreCase(key)) {
+                    config.set("audio.regions." + existingKey, null);
+                }
+            }
+        }
         saveConfig();
-        loadRegions();
+        rebuildWorldIndex();
         return true;
     }
 
-    public static AudioRegion findRegion(Location location) {
-        setup();
+    public static AudioRegion getRegion(String name) {
+        if (name == null) {
+            return null;
+        }
+        return regions.get(name.toLowerCase(Locale.ROOT));
+    }
 
-        if (location.getWorld() == null) {
+    public static List<AudioRegion> getAllRegions() {
+        return Collections.unmodifiableList(new ArrayList<>(regions.values()));
+    }
+
+    public static AudioRegion findRegion(Location location) {
+        if (location == null || location.getWorld() == null) {
+            return null;
+        }
+        String worldKey = location.getWorld().getName().toLowerCase(Locale.ROOT);
+        List<AudioRegion> worldRegions = regionsByWorld.get(worldKey);
+        if (worldRegions == null || worldRegions.isEmpty()) {
             return null;
         }
 
-        String worldName = location.getWorld().getName();
         int x = location.getBlockX();
         int y = location.getBlockY();
         int z = location.getBlockZ();
-
-        for (AudioRegion region : regions.values()) {
-            if (region.contains(worldName, x, y, z)) {
+        for (AudioRegion region : worldRegions) {
+            if (region.contains(worldKey, x, y, z)) {
                 return region;
             }
         }
-
         return null;
     }
 
     private static void loadRegions() {
         regions.clear();
-
         ConfigurationSection section = config.getConfigurationSection("audio.regions");
-        if (section == null) {
-            return;
-        }
+        if (section != null) {
+            for (String rawKey : section.getKeys(false)) {
+                String path = "audio.regions." + rawKey;
+                String world = config.getString(path + ".world");
+                if (world == null || world.isBlank()) {
+                    continue;
+                }
 
-        for (String key : section.getKeys(false)) {
-            String base = "audio.regions." + key;
+                String key = rawKey.toLowerCase(Locale.ROOT);
+                int minX = config.getInt(path + ".min.x");
+                int minY = config.getInt(path + ".min.y");
+                int minZ = config.getInt(path + ".min.z");
+                int maxX = config.getInt(path + ".max.x");
+                int maxY = config.getInt(path + ".max.y");
+                int maxZ = config.getInt(path + ".max.z");
+                String url = config.getString(path + ".url", "");
+                boolean loop = config.getBoolean(path + ".loop", true);
 
-            String world = config.getString(base + ".world");
-            String url = config.getString(base + ".url");
-            boolean loop = config.getBoolean(base + ".loop", false);
-
-            if (world == null) {
-                continue;
+                regions.put(key, new AudioRegion(key, world, minX, minY, minZ, maxX, maxY, maxZ, url, loop));
             }
+        }
+        rebuildWorldIndex();
+    }
 
-            int minX = config.getInt(base + ".min.x");
-            int minY = config.getInt(base + ".min.y");
-            int minZ = config.getInt(base + ".min.z");
-            int maxX = config.getInt(base + ".max.x");
-            int maxY = config.getInt(base + ".max.y");
-            int maxZ = config.getInt(base + ".max.z");
-
-            regions.put(key.toLowerCase(), new AudioRegion(
-                    key.toLowerCase(),
-                    world,
-                    Math.min(minX, maxX),
-                    Math.min(minY, maxY),
-                    Math.min(minZ, maxZ),
-                    Math.max(minX, maxX),
-                    Math.max(minY, maxY),
-                    Math.max(minZ, maxZ),
-                    url,
-                    loop));
+    private static void rebuildWorldIndex() {
+        regionsByWorld.clear();
+        for (AudioRegion region : regions.values()) {
+            String worldKey = region.getWorld().toLowerCase(Locale.ROOT);
+            regionsByWorld.computeIfAbsent(worldKey, k -> new ArrayList<>()).add(region);
         }
     }
 
@@ -190,7 +193,7 @@ public class AudioRegionManager {
         try {
             config.save(file);
         } catch (IOException e) {
-            ParkCore.getInstance().getLogger().warning("Could not save audio.yml: " + e.getMessage());
+            ParkCore.getInstance().getLogger().log(Level.SEVERE, "Could not save audio.yml", e);
         }
     }
 }

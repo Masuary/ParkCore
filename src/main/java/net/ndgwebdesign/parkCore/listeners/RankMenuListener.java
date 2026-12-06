@@ -1,68 +1,97 @@
 package net.ndgwebdesign.parkCore.listeners;
 
+import net.ndgwebdesign.parkCore.ParkCore;
+import net.ndgwebdesign.parkCore.functions.UI.ParkMenuHolder;
 import net.ndgwebdesign.parkCore.functions.UI.RankMenu;
+import net.ndgwebdesign.parkCore.functions.UI.RankPermissionMenu;
 import net.ndgwebdesign.parkCore.managers.RankManager;
 import net.ndgwebdesign.parkCore.objects.Rank;
+import net.ndgwebdesign.parkCore.utils.ComponentUtil;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.inventory.InventoryClickEvent;
-import org.bukkit.inventory.ItemStack;
-
-import java.util.List;
 
 public class RankMenuListener implements Listener {
 
     @EventHandler
     public void onClick(InventoryClickEvent event) {
-
-        if (!(event.getWhoClicked() instanceof Player staff))
+        if (!(event.getWhoClicked() instanceof Player staff)) {
             return;
-
-        String title = event.getView().getTitle();
-        if (!title.startsWith(RankMenu.TITLE_PREFIX))
+        }
+        if (!(event.getInventory().getHolder() instanceof ParkMenuHolder holder)) {
             return;
-
-        event.setCancelled(true);
-
-        ItemStack item = event.getCurrentItem();
-        if (item == null || !item.hasItemMeta())
-            return;
-        if (!item.getItemMeta().hasLore())
-            return;
-
-        // 🎯 Extract target from title
-        String targetName = title.replace(RankMenu.TITLE_PREFIX, "");
-        Player target = Bukkit.getPlayerExact(targetName);
-        if (target == null) {
-            staff.sendMessage("§cPlayer is no longer online.");
-            staff.closeInventory();
+        }
+        if (holder.getType() != ParkMenuHolder.MenuType.RANK_ASSIGN) {
             return;
         }
 
-        // 🎯 Extract Rank ID from lore
-        List<String> lore = item.getItemMeta().getLore();
-        if (lore == null || lore.isEmpty())
+        event.setCancelled(true);
+        if (event.getClickedInventory() != event.getView().getTopInventory()) {
             return;
+        }
 
-        String idLine = lore.get(0);
-        if (!idLine.startsWith("§7ID: §f"))
+        if (!staff.hasPermission("parkcore.rank.gui")) {
+            staff.sendMessage(ComponentUtil.legacy("&cYou don't have permission."));
+            Bukkit.getScheduler().runTask(ParkCore.getInstance(), () -> staff.closeInventory());
             return;
+        }
 
-        String rankId = idLine.replace("§7ID: §f", "");
-        Rank rank = RankManager.getRank(rankId);
-        if (rank == null)
+        String action = holder.getSlotAction(event.getSlot());
+        if (action == null) {
             return;
+        }
 
-        RankManager.setPlayerRank(target.getName(), rankId);
-        RankManager.applyRank(target);
+        Player target = holder.getTargetPlayerUuid() != null ? Bukkit.getPlayer(holder.getTargetPlayerUuid()) : null;
 
-        staff.sendMessage("§aRank of §e" + target.getName()
-                + " §ahas been set to " + rank.getDisplayName());
+        if (RankMenu.ACTION_PREV.equals(action)) {
+            if (target != null && target.isOnline()) {
+                Bukkit.getScheduler().runTask(ParkCore.getInstance(), () -> RankMenu.open(staff, target, holder.getPage() - 1));
+            }
+            return;
+        }
+        if (RankMenu.ACTION_NEXT.equals(action)) {
+            if (target != null && target.isOnline()) {
+                Bukkit.getScheduler().runTask(ParkCore.getInstance(), () -> RankMenu.open(staff, target, holder.getPage() + 1));
+            }
+            return;
+        }
+        if (!RankMenu.ACTION_RANK.equals(action)) {
+            return;
+        }
 
-        target.sendMessage("§aYour rank has been changed to " + rank.getDisplayName());
+        String rankName = holder.getSlotValue(event.getSlot());
+        Rank rank = RankManager.getRank(rankName);
+        if (rank == null) {
+            staff.sendMessage(ComponentUtil.legacy("&cRank no longer exists."));
+            return;
+        }
 
-        staff.closeInventory();
+        if (event.isRightClick()) {
+            if (!staff.hasPermission("parkcore.rank.permission")) {
+                staff.sendMessage(ComponentUtil.legacy("&cYou don't have permission to edit rank permissions."));
+                return;
+            }
+            Bukkit.getScheduler().runTask(ParkCore.getInstance(), () -> RankPermissionMenu.open(staff, rank, 0));
+            return;
+        }
+
+        if (!staff.hasPermission("parkcore.rank.set")) {
+            staff.sendMessage(ComponentUtil.legacy("&cYou don't have permission to assign ranks."));
+            return;
+        }
+
+        if (target == null || !target.isOnline()) {
+            staff.sendMessage(ComponentUtil.legacy("&cTarget player is no longer online."));
+            Bukkit.getScheduler().runTask(ParkCore.getInstance(), () -> staff.closeInventory());
+            return;
+        }
+
+        RankManager.setPlayerRank(target, rank.getName());
+        staff.sendMessage(ComponentUtil.legacy("&aRank of &e" + target.getName() + " &achanged to &f" + rank.getDisplayName()));
+        target.sendMessage(ComponentUtil.legacy("&aYour rank has been set to &f" + rank.getDisplayName()));
+
+        Bukkit.getScheduler().runTask(ParkCore.getInstance(), () -> RankMenu.open(staff, target, holder.getPage()));
     }
 }

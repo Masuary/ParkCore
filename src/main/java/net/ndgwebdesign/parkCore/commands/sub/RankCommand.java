@@ -3,26 +3,31 @@ package net.ndgwebdesign.parkCore.commands.sub;
 import net.ndgwebdesign.parkCore.functions.UI.RankMenu;
 import net.ndgwebdesign.parkCore.managers.RankManager;
 import net.ndgwebdesign.parkCore.objects.Rank;
+import net.ndgwebdesign.parkCore.utils.ComponentUtil;
+import net.ndgwebdesign.parkCore.utils.PermissionUtil;
 import org.bukkit.Bukkit;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 
+import java.util.Locale;
+import java.util.Set;
+
 public class RankCommand {
 
     public boolean handle(CommandSender sender, String[] args) {
-
         if (args.length < 2) {
             sendHelp(sender);
             return true;
         }
 
-        return switch (args[1].toLowerCase()) {
+        String action = args[1].toLowerCase(Locale.ROOT);
+        return switch (action) {
             case "create" -> handleCreate(sender, args);
             case "delete" -> handleDelete(sender, args);
             case "set" -> handleSet(sender, args);
             case "info" -> handleInfo(sender, args);
             case "gui" -> handleGui(sender, args);
-            case "perm" -> handlePermission(sender, args);
+            case "perm", "permission" -> handlePermission(sender, args);
             default -> {
                 sendHelp(sender);
                 yield true;
@@ -30,215 +35,212 @@ public class RankCommand {
         };
     }
 
-    /* ===================== */
-    /* PERMISSIONS */
-    /* ===================== */
-
     private boolean handlePermission(CommandSender sender, String[] args) {
-
         if (!sender.hasPermission("parkcore.rank.permission")) {
-            sender.sendMessage("§cYou do not have permission.");
+            sender.sendMessage(ComponentUtil.legacy("&cYou don't have permission."));
             return true;
         }
 
         if (args.length < 5) {
-            sender.sendMessage("§eUsage:");
-            sender.sendMessage("§e/parkcore rank perm add <rank> <permission>");
-            sender.sendMessage("§e/parkcore rank perm remove <rank> <permission>");
+            sender.sendMessage(ComponentUtil.legacy("&eUsage: /parkcore rank perm <add|remove> <rank> <permission>"));
             return true;
         }
 
-        String action = args[2].toLowerCase();
-        String rankName = args[3].toLowerCase();
-        String permission = args[4].trim().replace("§", "");
+        String sub = args[2].toLowerCase(Locale.ROOT);
+        String rankName = args[3].toLowerCase(Locale.ROOT);
+        String permission = PermissionUtil.normalizePermission(args[4]);
 
         Rank rank = RankManager.getRank(rankName);
         if (rank == null) {
-            sender.sendMessage("§cThis rank does not exist.");
+            sender.sendMessage(ComponentUtil.legacy("&cRank not found: &e" + rankName));
             return true;
         }
 
-        switch (action) {
-
-            case "add" -> {
-                RankManager.addPermission(rankName, permission);
-                sender.sendMessage("§aPermission §e" + permission + " §ahas been added to §e" + rankName);
+        if (sub.equals("add")) {
+            if (!PermissionUtil.isValidPermission(permission)) {
+                sender.sendMessage(ComponentUtil.legacy("&cInvalid permission node: &e" + permission));
+                return true;
             }
-
-            case "remove" -> {
-                RankManager.removePermission(rankName, permission);
-                sender.sendMessage("§cPermission §e" + permission + " §chas been removed from §e" + rankName);
+            if (!RankManager.addPermission(rankName, permission)) {
+                sender.sendMessage(ComponentUtil.legacy("&eRank &f" + rank.getName() + " &ealready has &f" + permission));
+                return true;
             }
-
-            default -> sender.sendMessage("§cUse add or remove.");
+            sender.sendMessage(ComponentUtil.legacy("&aPermission &f" + permission + " &aadded to rank &e" + rank.getName()));
+            return true;
         }
 
+        if (sub.equals("remove")) {
+            if (!RankManager.removePermission(rankName, permission)) {
+                sender.sendMessage(ComponentUtil.legacy("&eRank &f" + rank.getName() + " &edoes not have direct permission &f" + permission));
+                return true;
+            }
+            sender.sendMessage(ComponentUtil.legacy("&cPermission &f" + permission + " &cremoved from rank &e" + rank.getName()));
+            return true;
+        }
+
+        sender.sendMessage(ComponentUtil.legacy("&eUsage: /parkcore rank perm <add|remove> <rank> <permission>"));
         return true;
     }
 
-    /* ===================== */
-    /* CREATE */
-    /* ===================== */
-
     private boolean handleCreate(CommandSender sender, String[] args) {
-
         if (!sender.hasPermission("parkcore.rank.create")) {
-            sender.sendMessage("§cYou do not have permission.");
+            sender.sendMessage(ComponentUtil.legacy("&cYou don't have permission."));
             return true;
         }
 
         if (args.length < 3) {
-            sender.sendMessage("§eUsage: /parkcore rank create <name>");
+            sender.sendMessage(ComponentUtil.legacy("&eUsage: /parkcore rank create <name>"));
             return true;
         }
 
-        String name = args[2].toLowerCase();
+        String name = args[2].toLowerCase(Locale.ROOT);
+        if (!ComponentUtil.isValidKey(name)) {
+            sender.sendMessage(ComponentUtil.legacy("&cInvalid rank name. Use letters, numbers, '-' or '_' only."));
+            return true;
+        }
 
         if (RankManager.getRank(name) != null) {
-            sender.sendMessage("§cRank §e" + name + " §calready exists.");
+            sender.sendMessage(ComponentUtil.legacy("&cRank &e" + name + " &calready exists."));
             return true;
         }
 
         RankManager.createRank(name);
-        sender.sendMessage("§aRank §e" + name + " §ahas been created!");
+        sender.sendMessage(ComponentUtil.legacy("&aRank &e" + name + " &acreated."));
         return true;
     }
 
-    /* ===================== */
-    /* DELETE */
-    /* ===================== */
-
     private boolean handleDelete(CommandSender sender, String[] args) {
-
         if (!sender.hasPermission("parkcore.rank.delete")) {
-            sender.sendMessage("§cYou do not have permission.");
+            sender.sendMessage(ComponentUtil.legacy("&cYou don't have permission."));
             return true;
         }
 
         if (args.length < 3) {
-            sender.sendMessage("§eUsage: /parkcore rank delete <name>");
+            sender.sendMessage(ComponentUtil.legacy("&eUsage: /parkcore rank delete <name>"));
             return true;
         }
 
-        String name = args[2].toLowerCase();
-
-        if (name.equals("visitor")) {
-            sender.sendMessage("§cThe base rank §evisitor §ccan not be deleted.");
+        String name = args[2].toLowerCase(Locale.ROOT);
+        if (RankManager.DEFAULT_RANK.equals(name)) {
+            sender.sendMessage(ComponentUtil.legacy("&cYou cannot delete the default rank."));
             return true;
         }
 
         if (RankManager.getRank(name) == null) {
-            sender.sendMessage("§cRank §e" + name + " §cdoes not exist.");
+            sender.sendMessage(ComponentUtil.legacy("&cRank &e" + name + " &cdoes not exist."));
             return true;
         }
 
         RankManager.deleteRank(name);
-        sender.sendMessage("§aRank §e" + name + " §ahas been removed!");
+        sender.sendMessage(ComponentUtil.legacy("&aRank &e" + name + " &adeleted. Affected players were reset to visitor."));
         return true;
     }
 
-    /* ===================== */
-    /* SET */
-    /* ===================== */
-
     private boolean handleSet(CommandSender sender, String[] args) {
-
         if (!sender.hasPermission("parkcore.rank.set")) {
-            sender.sendMessage("§cYou do not have permission.");
+            sender.sendMessage(ComponentUtil.legacy("&cYou don't have permission."));
             return true;
         }
 
         if (args.length < 4) {
-            sender.sendMessage("§eUsage: /parkcore rank set <player> <rank>");
+            sender.sendMessage(ComponentUtil.legacy("&eUsage: /parkcore rank set <player> <rank>"));
             return true;
         }
 
-        Player target = Bukkit.getPlayerExact(args[2]);
-        if (target == null) {
-            sender.sendMessage("§cPlayer not online.");
-            return true;
-        }
+        String targetName = args[2];
+        String rankName = args[3].toLowerCase(Locale.ROOT);
 
-        Rank rank = RankManager.getRank(args[3]);
+        Rank rank = RankManager.getRank(rankName);
         if (rank == null) {
-            sender.sendMessage("§cThis rank does not exist.");
+            sender.sendMessage(ComponentUtil.legacy("&cRank &e" + rankName + " &cdoes not exist."));
             return true;
         }
 
-        RankManager.setPlayerRank(target.getName(), rank.getName());
-        RankManager.applyRank(target);
+        Player target = Bukkit.getPlayerExact(targetName);
+        if (target == null) {
+            if (!RankManager.setPlayerRank(targetName, rankName)) {
+                sender.sendMessage(ComponentUtil.legacy("&cPlayer &e" + targetName + " &cwas not found (must be online or cached)."));
+                return true;
+            }
+            sender.sendMessage(ComponentUtil.legacy("&aRank of &e" + targetName + " &aset to &f" + rank.getDisplayName()));
+            return true;
+        }
 
-        sender.sendMessage("§aRank of §e" + target.getName()
-                + " §ais now " + rank.getDisplayName());
-
-        target.sendMessage("§aYour rank has been changed to " + rank.getDisplayName());
+        RankManager.setPlayerRank(target, rankName);
+        sender.sendMessage(ComponentUtil.legacy("&aRank of &e" + target.getName() + " &aset to &f" + rank.getDisplayName()));
+        target.sendMessage(ComponentUtil.legacy("&aYour rank has been set to &f" + rank.getDisplayName()));
         return true;
     }
-
-    /* ===================== */
-    /* INFO */
-    /* ===================== */
 
     private boolean handleInfo(CommandSender sender, String[] args) {
+        if (!sender.hasPermission("parkcore.rank.info")) {
+            sender.sendMessage(ComponentUtil.legacy("&cYou don't have permission."));
+            return true;
+        }
 
         if (args.length < 3) {
-            sender.sendMessage("§eUsage: /parkcore rank info <player>");
+            sender.sendMessage(ComponentUtil.legacy("&eUsage: /parkcore rank info <player>"));
             return true;
         }
 
         Player target = Bukkit.getPlayerExact(args[2]);
         if (target == null) {
-            sender.sendMessage("§cPlayer not online.");
+            sender.sendMessage(ComponentUtil.legacy("&cPlayer not online."));
             return true;
         }
 
-        Rank rank = RankManager.getPlayerRank(target.getName());
+        Rank rank = RankManager.getPlayerRank(target);
+        if (rank == null) {
+            sender.sendMessage(ComponentUtil.legacy("&cNo rank found for player."));
+            return true;
+        }
 
-        sender.sendMessage("§7---- §eRank info §7----");
-        sender.sendMessage("§eSpeler: §f" + target.getName());
-        sender.sendMessage("§eRank: §f" + rank.getDisplayName());
-        sender.sendMessage("§ePrefix: §f" + rank.getPrefix());
-        sender.sendMessage("§ePermissions:");
+        sender.sendMessage(ComponentUtil.legacy("&7---- &eRank info &7----"));
+        sender.sendMessage(ComponentUtil.legacy("&ePlayer: &f" + target.getName()));
+        sender.sendMessage(ComponentUtil.legacy("&eRank: &f" + rank.getDisplayName() + " &7(" + rank.getName() + ")"));
+        sender.sendMessage(ComponentUtil.legacy("&ePrefix: &f" + rank.getPrefix()));
+        sender.sendMessage(ComponentUtil.legacy("&ePermissions:"));
 
-        RankManager.getAllPermissions(rank)
-                .forEach(p -> sender.sendMessage(" §8- §7" + p));
+        Set<String> permissions = RankManager.getAllPermissions(rank);
+        for (String perm : permissions) {
+            sender.sendMessage(ComponentUtil.legacy(" &8- &7" + perm));
+        }
 
         return true;
     }
 
-    /* ===================== */
-    /* GUI */
-    /* ===================== */
-
     private boolean handleGui(CommandSender sender, String[] args) {
+        if (!sender.hasPermission("parkcore.rank.gui")) {
+            sender.sendMessage(ComponentUtil.legacy("&cYou don't have permission."));
+            return true;
+        }
 
         if (!(sender instanceof Player staff)) {
-            sender.sendMessage("§cOnly players can use this.");
+            sender.sendMessage(ComponentUtil.legacy("&cOnly players can use this."));
             return true;
         }
 
         if (args.length < 3) {
-            sender.sendMessage("§eUsage: /parkcore rank gui <player>");
+            sender.sendMessage(ComponentUtil.legacy("&eUsage: /parkcore rank gui <player>"));
             return true;
         }
 
         Player target = Bukkit.getPlayerExact(args[2]);
         if (target == null) {
-            staff.sendMessage("§cSpeler niet online.");
+            staff.sendMessage(ComponentUtil.legacy("&cPlayer not online."));
             return true;
         }
 
-        RankMenu.open(staff, target);
+        RankMenu.open(staff, target, 0);
         return true;
     }
 
     private void sendHelp(CommandSender sender) {
-        sender.sendMessage("§e/parkcore rank create <name>");
-        sender.sendMessage("§e/parkcore rank delete <name>");
-        sender.sendMessage("§e/parkcore rank set <player> <rank>");
-        sender.sendMessage("§e/parkcore rank perm add <rank> <permission>");
-        sender.sendMessage("§e/parkcore rank perm remove <rank> <permission>");
-        sender.sendMessage("§e/parkcore rank info <player>");
-        sender.sendMessage("§e/parkcore rank gui <player>");
+        sender.sendMessage(ComponentUtil.legacy("&e/parkcore rank create <name>"));
+        sender.sendMessage(ComponentUtil.legacy("&e/parkcore rank delete <name>"));
+        sender.sendMessage(ComponentUtil.legacy("&e/parkcore rank set <player> <rank>"));
+        sender.sendMessage(ComponentUtil.legacy("&e/parkcore rank info <player>"));
+        sender.sendMessage(ComponentUtil.legacy("&e/parkcore rank gui <player>"));
+        sender.sendMessage(ComponentUtil.legacy("&e/parkcore rank perm <add|remove> <rank> <permission>"));
     }
 }

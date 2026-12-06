@@ -1,49 +1,63 @@
 package net.ndgwebdesign.parkCore.listeners;
 
+import io.papermc.paper.event.player.AsyncChatEvent;
 import net.ndgwebdesign.parkCore.ParkCore;
 import net.ndgwebdesign.parkCore.managers.PendingPanelRequest;
 import net.ndgwebdesign.parkCore.managers.RidePanelConfirmationManager;
+import net.ndgwebdesign.parkCore.rides.RideOperateHook;
+import net.ndgwebdesign.parkCore.utils.ComponentUtil;
 import org.bukkit.Bukkit;
-import org.bukkit.event.EventHandler;
-import org.bukkit.event.Listener;
-import org.bukkit.event.player.AsyncPlayerChatEvent;
 import org.bukkit.entity.Player;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.EventPriority;
+import org.bukkit.event.Listener;
 
 public class RidePanelChatListener implements Listener {
 
-    @EventHandler
-    public void onChat(AsyncPlayerChatEvent event) {
+    @EventHandler(priority = EventPriority.HIGHEST)
+    public void onChat(AsyncChatEvent event) {
         Player player = event.getPlayer();
-
-        if (!RidePanelConfirmationManager.has(player))
+        if (!RidePanelConfirmationManager.has(player)) {
             return;
+        }
 
         event.setCancelled(true);
+        String msg = ComponentUtil.plain(event.message()).trim();
 
-        String msg = event.getMessage().toLowerCase();
-        PendingPanelRequest request = RidePanelConfirmationManager.get(player);
-
-        if (msg.equals("ja") || msg.equals("yes")) {
-
+        if (msg.equalsIgnoreCase("yes") || msg.equalsIgnoreCase("ja")) {
+            PendingPanelRequest request = RidePanelConfirmationManager.remove(player);
+            if (request == null) {
+                return;
+            }
             Bukkit.getScheduler().runTask(ParkCore.getInstance(), () -> {
-                ParkCore.getInstance()
-                        .getRideOperateHook()
-                        .createPanel(player, request.getAttractionName());
-
-                player.sendMessage("§aRideOperate panel created with name §e"
-                        + request.getAttractionName() + "§a!");
+                if (!player.isOnline()) {
+                    return;
+                }
+                RideOperateHook hook = ParkCore.getInstance().getRideOperateHook();
+                if (hook == null || !hook.isEnabled()) {
+                    player.sendMessage(ComponentUtil.legacy("&cRideOperate is no longer available."));
+                    return;
+                }
+                hook.createPanel(player, request.getAttractionName());
+                player.sendMessage(ComponentUtil.legacy("&aRideOperate panel created for &e" + request.getAttractionName() + "&a."));
             });
-
-            RidePanelConfirmationManager.remove(player);
             return;
         }
 
-        if (msg.equals("nee") || msg.equals("no")) {
-            player.sendMessage("§eRideOperate panel creation cancelled.");
+        if (msg.equalsIgnoreCase("no") || msg.equalsIgnoreCase("nee")) {
             RidePanelConfirmationManager.remove(player);
+            Bukkit.getScheduler().runTask(ParkCore.getInstance(), () -> {
+                if (player.isOnline()) {
+                    player.sendMessage(ComponentUtil.legacy("&cRideOperate panel creation cancelled."));
+                }
+            });
             return;
         }
 
-        player.sendMessage("§7Type §aYES §7or §cNO §7to answer.");
+        Bukkit.getScheduler().runTask(ParkCore.getInstance(), () -> {
+            if (player.isOnline()) {
+                player.sendMessage(ComponentUtil.legacy("&ePlease type &ayes &eor &cno&e."));
+            }
+        });
     }
 }

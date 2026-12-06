@@ -6,88 +6,80 @@ import org.bukkit.Bukkit;
 import org.bukkit.permissions.Permission;
 import org.bukkit.plugin.Plugin;
 
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Set;
+import java.util.regex.Pattern;
 
-public class PermissionUtil {
+public final class PermissionUtil {
+
+    private static final Pattern PERMISSION_PATTERN = Pattern.compile("^(\\*|[a-zA-Z0-9_-]+(\\.[a-zA-Z0-9_*-]+)*)$");
+    private static List<String> cachedPermissions;
+
+    private PermissionUtil() {
+    }
 
     public static List<String> getAllPermissions() {
+        if (cachedPermissions != null) {
+            return cachedPermissions;
+        }
 
         Set<String> perms = new HashSet<>();
 
-        /* ========================= */
-        /* 1. Bukkit geregistreerd */
-        /* ========================= */
         for (Permission perm : Bukkit.getPluginManager().getPermissions()) {
-            perms.add(perm.getName());
-        }
-
-        /* ========================= */
-        /* 2. Plugin.yml permissions */
-        /* ========================= */
-        for (Plugin plugin : Bukkit.getPluginManager().getPlugins()) {
-            for (Permission permission : plugin.getDescription().getPermissions()) {
-                perms.add(permission.getName());
+            if (isValidPermission(perm.getName())) {
+                perms.add(perm.getName());
             }
         }
 
-        /* ========================= */
-        /* 3. Permissions from ranks */
-        /* ========================= */
-        for (Rank rank : RankManager.getAllRanks()) {
-            perms.addAll(rank.getPermissions());
-        }
-
-        /* ========================= */
-        /* 4. Wildcard uitbreiding */
-        /* ========================= */
-        expandWildcards(perms);
-
-        List<String> list = new ArrayList<>(perms);
-        Collections.sort(list);
-        return list;
-    }
-
-    private static void expandWildcards(Set<String> perms) {
-
-        Set<String> expanded = new HashSet<>();
-
-        for (String perm : perms) {
-            if (perm.endsWith(".*")) {
-                String base = perm.substring(0, perm.length() - 2);
-
-                for (String other : perms) {
-                    if (other.startsWith(base + ".")) {
-                        expanded.add(other);
-                    }
+        for (Plugin plugin : Bukkit.getPluginManager().getPlugins()) {
+            for (Permission permission : plugin.getPluginMeta().getPermissions()) {
+                if (isValidPermission(permission.getName())) {
+                    perms.add(permission.getName());
                 }
             }
         }
 
-        perms.addAll(expanded);
+        for (Rank rank : RankManager.getAllRanks()) {
+            for (String perm : rank.getPermissions()) {
+                if (isValidPermission(perm)) {
+                    perms.add(perm);
+                }
+            }
+        }
+
+        List<String> sorted = new ArrayList<>(perms);
+        Collections.sort(sorted, String.CASE_INSENSITIVE_ORDER);
+        cachedPermissions = List.copyOf(sorted);
+        return cachedPermissions;
+    }
+
+    public static void invalidateCache() {
+        cachedPermissions = null;
     }
 
     public static String getPluginFromPermission(String perm) {
-        if (perm == null || !perm.contains("."))
+        if (perm == null || !perm.contains(".")) {
             return "other";
-        return perm.split("\\.")[0].toLowerCase();
+        }
+        return perm.split("\\.")[0].toLowerCase(Locale.ROOT);
+    }
+
+    public static String normalizePermission(String perm) {
+        if (perm == null) {
+            return "";
+        }
+        return ComponentUtil.stripColor(perm).trim();
     }
 
     public static boolean isValidPermission(String perm) {
-        if (perm == null)
+        String clean = normalizePermission(perm);
+        if (clean.isEmpty()) {
             return false;
-
-        perm = perm.replace("§", "").trim();
-
-        // moet minstens 1 punt hebben (plugin.node)
-        if (!perm.contains("."))
-            return false;
-
-        // geen spaties
-        if (perm.contains(" "))
-            return false;
-
-        // alleen geldige tekens
-        return perm.matches("^[a-zA-Z0-9._*-]+$");
+        }
+        return PERMISSION_PATTERN.matcher(clean).matches();
     }
-
 }

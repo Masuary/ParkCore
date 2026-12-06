@@ -1,81 +1,103 @@
 package net.ndgwebdesign.parkCore.listeners;
 
+import net.ndgwebdesign.parkCore.ParkCore;
 import net.ndgwebdesign.parkCore.audio.AudioManager;
 import net.ndgwebdesign.parkCore.audio.AudioRegion;
 import net.ndgwebdesign.parkCore.audio.AudioRegionManager;
-import net.ndgwebdesign.parkCore.ParkCore;
+import net.ndgwebdesign.parkCore.utils.ComponentUtil;
+import org.bukkit.Bukkit;
+import org.bukkit.Location;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
+import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
+import org.bukkit.event.player.PlayerChangedWorldEvent;
 import org.bukkit.event.player.PlayerMoveEvent;
-import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.event.player.PlayerTeleportEvent;
 
+import java.util.Objects;
 import java.util.UUID;
 
 public class AudioRegionListener implements Listener {
 
-    @EventHandler
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onMove(PlayerMoveEvent event) {
-        if (event.getTo() == null) {
+        Location from = event.getFrom();
+        Location to = event.getTo();
+        if (to == null) {
             return;
         }
 
-        if (event.getFrom().getBlockX() == event.getTo().getBlockX()
-                && event.getFrom().getBlockY() == event.getTo().getBlockY()
-                && event.getFrom().getBlockZ() == event.getTo().getBlockZ()) {
+        if (Objects.equals(from.getWorld(), to.getWorld())
+                && from.getBlockX() == to.getBlockX()
+                && from.getBlockY() == to.getBlockY()
+                && from.getBlockZ() == to.getBlockZ()) {
             return;
         }
 
+        handleTransition(event.getPlayer(), from, to);
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onTeleport(PlayerTeleportEvent event) {
+        Location to = event.getTo();
+        if (to == null) {
+            return;
+        }
+        handleTransition(event.getPlayer(), event.getFrom(), to);
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onWorldChange(PlayerChangedWorldEvent event) {
         Player player = event.getPlayer();
+        handleTransition(player, null, player.getLocation());
+    }
+
+    private void handleTransition(Player player, Location from, Location to) {
         UUID uuid = player.getUniqueId();
+        AudioRegion oldRegion = from != null ? AudioRegionManager.findRegion(from) : null;
+        AudioRegion newRegion = AudioRegionManager.findRegion(to);
+        String activeRegion = AudioManager.getActiveRegion(uuid);
 
-        AudioRegion oldRegion = AudioRegionManager.findRegion(event.getFrom());
-        AudioRegion newRegion = AudioRegionManager.findRegion(event.getTo());
-        String currentRegion = AudioManager.getActiveRegion(uuid);
-
-        // Exiting a region
-        if (oldRegion != null && newRegion == null) {
-            AudioManager.clearActiveRegion(uuid);
-            AudioManager.stopPlayAtSiteAsync(uuid)
-                    .whenComplete((ignored, error) -> ParkCore.getInstance().getServer().getScheduler()
-                            .runTask(ParkCore.getInstance(), () -> player.sendMessage("§cLeaving audio region.")));
-            return;
-        }
-
-        // Still in the same region
-        if (newRegion != null && newRegion.name.equalsIgnoreCase(currentRegion)) {
-            return;
-        }
-
-        // Entering a new region
-        if (newRegion != null) {
-            AudioManager.setActiveRegion(uuid, newRegion.name);
-            if (newRegion.audioUrl != null && !newRegion.audioUrl.isBlank()) {
-                AudioManager.sendPlayToSiteAsync(uuid, newRegion.audioUrl, newRegion.loop)
-                        .whenComplete((sent, error) -> ParkCore.getInstance().getServer().getScheduler()
-                                .runTask(ParkCore.getInstance(), () -> {
-                                    if (error != null || !Boolean.TRUE.equals(sent)) {
-                                        player.sendMessage("§cCould not start region audio on the site.");
-                                        return;
-                                    }
-
-                                    player.sendMessage("§aEntering audio region §e" + newRegion.name + "§a.");
-                                }));
-            } else {
-                ParkCore.getInstance().getServer().getScheduler()
-                        .runTask(ParkCore.getInstance(),
-                                () -> player.sendMessage("§aEntering audio region §e" + newRegion.name + "§a."));
+        if (newRegion == null) {
+            if (oldRegion != null || activeRegion != null) {
+                AudioManager.clearActiveRegion(uuid);
+                AudioManager.stopPlayAtSiteAsync(uuid)
+                        .whenComplete((ignored, error) -> runIfOnline(player,
+                                () -> player.sendMessage(ComponentUtil.legacy("&cLeaving audio region."))));
             }
             return;
         }
 
-        // Left region
-        AudioManager.clearActiveRegion(uuid);
-        AudioManager.stopPlayAtSiteAsync(uuid);
+        if (newRegion.getName().equalsIgnoreCase(activeRegion)) {
+            return;
+        }
+
+        AudioManager.setActiveRegion(uuid, newRegion.getName());
+        String audioUrl = newRegion.getAudioUrl();
+        if (audioUrl != null && !audioUrl.isBlank()) {
+            AudioManager.sendPlayToSiteAsync(uuid, audioUrl, newRegion.isLoop())
+                    .whenComplete((sent, error) -> runIfOnline(player, () -> {
+                        if (error != null || !Boolean.TRUE.equals(sent)) {
+                            player.sendMessage(ComponentUtil.legacy("&cCould not start region audio on the site."));
+                            return;
+                        }
+                        player.sendMessage(ComponentUtil.legacy("&aEntering audio region &e" + newRegion.getName() + "&a."));
+                    }));
+        } else {
+            player.sendMessage(ComponentUtil.legacy("&aEntering audio region &e" + newRegion.getName() + "&a."));
+        }
     }
 
-    @EventHandler
-    public void onQuit(PlayerQuitEvent event) {
-        AudioManager.clearActiveRegion(event.getPlayer().getUniqueId());
+    private static void runIfOnline(Player player, Runnable action) {
+        ParkCore plugin = ParkCore.getInstance();
+        if (plugin == null || !plugin.isEnabled()) {
+            return;
+        }
+        Bukkit.getScheduler().runTask(plugin, () -> {
+            if (player.isOnline()) {
+                action.run();
+            }
+        });
     }
 }

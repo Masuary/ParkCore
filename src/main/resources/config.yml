@@ -1,17 +1,17 @@
 api:
+  enabled: false
+  host: "127.0.0.1"
   port: 8080
-  key: your-api-key-here
-
-map:
-  websocket_port: 9090
+  key: "CHANGE-ME"
+  max_connections: 16
+  socket_timeout_ms: 5000
 
 audio:
   web_url: "http://localhost:3000"
-  api_key: "secret"
-  websocket_path: "/api/parkcore/audio/ws"
-  scan_ticks: 10
+  api_key: ""
   debug: false
   connect_timeout_ms: 3000
   read_timeout_ms: 10000
+  playregion_restore_seconds: 30
   send_join_message: true
   join_message: "&aConnect to audio server: &e{audio_url}"

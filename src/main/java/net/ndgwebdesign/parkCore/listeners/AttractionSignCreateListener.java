@@ -1,54 +1,77 @@
 package net.ndgwebdesign.parkCore.listeners;
 
-import net.ndgwebdesign.parkCore.ParkCore;
+import net.ndgwebdesign.parkCore.functions.UI.AttractionMenu;
+import net.ndgwebdesign.parkCore.managers.AttractionConfigManager;
 import net.ndgwebdesign.parkCore.managers.AttractionManager;
 import net.ndgwebdesign.parkCore.objects.Attraction;
-import net.ndgwebdesign.parkCore.signs.AttractionStatusSign;
-import org.bukkit.Bukkit;
+import net.ndgwebdesign.parkCore.utils.ComponentUtil;
+import org.bukkit.block.Sign;
+import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
+import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
+import org.bukkit.event.block.BlockBreakEvent;
 import org.bukkit.event.block.SignChangeEvent;
 
 public class AttractionSignCreateListener implements Listener {
 
     @EventHandler
     public void onSignCreate(SignChangeEvent event) {
+        String line0 = ComponentUtil.plain(event.line(0)).trim();
+        String line1 = ComponentUtil.plain(event.line(1)).trim();
+        String line2 = ComponentUtil.plain(event.line(2)).trim();
 
-        if (!"[parkcore]".equalsIgnoreCase(event.getLine(0)))
+        if (!line0.equalsIgnoreCase("[parkcore]")) {
             return;
-        if (!"attraction".equalsIgnoreCase(event.getLine(1)))
-            return;
-
-        String attractionName = event.getLine(2);
-        if (attractionName == null || attractionName.isEmpty()) {
-            event.getPlayer().sendMessage("§cNo attraction name provided.");
+        }
+        if (!line1.equalsIgnoreCase("attraction")) {
             return;
         }
 
-        if (!AttractionManager.exists(attractionName)) {
-            event.getPlayer().sendMessage("§cAttraction does not exist.");
+        Player player = event.getPlayer();
+        if (!player.hasPermission("parkcore.sign.create")) {
+            event.setCancelled(true);
+            player.sendMessage(ComponentUtil.legacy("&cYou don't have permission to create ParkCore status signs."));
             return;
         }
 
-        Attraction attraction = AttractionManager.getAttraction(attractionName);
+        if (line2.isEmpty()) {
+            player.sendMessage(ComponentUtil.legacy("&cSpecify an attraction name on line 3."));
+            return;
+        }
 
-        // Set initial lines
-        event.setLine(0, "§6[ParkCore]");
-        event.setLine(1, "§eAttraction");
-        event.setLine(2, "§f" + attractionName);
-        event.setLine(3, "§7Loading...");
+        Attraction attraction = AttractionManager.getAttraction(line2);
+        if (attraction == null) {
+            player.sendMessage(ComponentUtil.legacy("&cAttraction &e" + line2 + " &cdoes not exist."));
+            return;
+        }
 
-        // BELANGRIJK: update pas NA 1 tick
-        Bukkit.getScheduler().runTask(
-                ParkCore.getInstance(),
-                () -> {
-                    AttractionStatusSign.update(
-                            event.getBlock().getLocation(),
-                            attraction);
-                    attraction.addSign(event.getBlock().getLocation());
-                });
+        event.line(0, ComponentUtil.legacy("&6[ParkCore]"));
+        event.line(1, ComponentUtil.legacy("&eAttraction"));
+        event.line(2, ComponentUtil.legacy("&f" + attraction.getName()));
+        event.line(3, ComponentUtil.legacy(AttractionMenu.formatStatus(attraction.getStatus())));
 
-        event.getPlayer().sendMessage("§aAttraction status sign created!");
+        Attraction.SignPosition signPos = Attraction.SignPosition.fromLocation(event.getBlock().getLocation());
+        if (attraction.addSign(signPos)) {
+            AttractionConfigManager.saveSigns(attraction.getRegion(), attraction.getName(), attraction.getSigns());
+        }
+
+        player.sendMessage(ComponentUtil.legacy("&aAttraction status sign linked to &e" + attraction.getName() + "&a."));
     }
 
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onSignBreak(BlockBreakEvent event) {
+        if (!(event.getBlock().getState() instanceof Sign)) {
+            return;
+        }
+        Attraction.SignPosition pos = Attraction.SignPosition.fromLocation(event.getBlock().getLocation());
+        if (pos == null) {
+            return;
+        }
+        for (Attraction attraction : AttractionManager.getAll()) {
+            if (attraction.removeSign(pos)) {
+                AttractionConfigManager.saveSigns(attraction.getRegion(), attraction.getName(), attraction.getSigns());
+            }
+        }
+    }
 }

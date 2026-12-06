@@ -1,39 +1,57 @@
 package net.ndgwebdesign.parkCore.listeners;
 
+import io.papermc.paper.event.player.AsyncChatEvent;
 import net.ndgwebdesign.parkCore.ParkCore;
 import net.ndgwebdesign.parkCore.functions.UI.RankPermissionMenu;
+import net.ndgwebdesign.parkCore.managers.RankManager;
 import net.ndgwebdesign.parkCore.objects.Rank;
+import net.ndgwebdesign.parkCore.utils.ComponentUtil;
 import net.ndgwebdesign.parkCore.utils.PermissionSearchSession;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
+import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
-import org.bukkit.event.player.AsyncPlayerChatEvent;
 
 public class PermissionSearchListener implements Listener {
 
-    @EventHandler
-    public void onChat(AsyncPlayerChatEvent e) {
-
-        Player player = e.getPlayer();
-        Rank rank = PermissionSearchSession.get(player);
-        if (rank == null)
-            return;
-
-        e.setCancelled(true);
-
-        String msg = e.getMessage().toLowerCase();
-
-        if (msg.equals("cancel")) {
-            PermissionSearchSession.stop(player);
-            player.sendMessage("§cSearch cancelled.");
+    @EventHandler(priority = EventPriority.HIGHEST)
+    public void onChat(AsyncChatEvent event) {
+        Player player = event.getPlayer();
+        if (!PermissionSearchSession.isSearching(player)) {
             return;
         }
 
-        Bukkit.getScheduler().runTask(
-                ParkCore.getInstance(),
-                () -> RankPermissionMenu.openSearch(player, rank, msg, 0));
+        event.setCancelled(true);
 
+        String message = ComponentUtil.plain(event.message()).trim();
+        String rankName = PermissionSearchSession.getRankName(player);
         PermissionSearchSession.stop(player);
+
+        if (message.equalsIgnoreCase("cancel")) {
+            Bukkit.getScheduler().runTask(ParkCore.getInstance(), () -> {
+                if (!player.isOnline()) {
+                    return;
+                }
+                player.sendMessage(ComponentUtil.legacy("&cSearch cancelled."));
+                Rank rank = RankManager.getRank(rankName);
+                if (rank != null && player.hasPermission("parkcore.rank.permission")) {
+                    RankPermissionMenu.open(player, rank, 0);
+                }
+            });
+            return;
+        }
+
+        Bukkit.getScheduler().runTask(ParkCore.getInstance(), () -> {
+            if (!player.isOnline() || !player.hasPermission("parkcore.rank.permission")) {
+                return;
+            }
+            Rank rank = RankManager.getRank(rankName);
+            if (rank == null) {
+                player.sendMessage(ComponentUtil.legacy("&cRank no longer exists."));
+                return;
+            }
+            RankPermissionMenu.openSearch(player, rank, message, 0);
+        });
     }
 }

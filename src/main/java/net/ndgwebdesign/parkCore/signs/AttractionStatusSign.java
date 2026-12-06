@@ -1,35 +1,39 @@
 package net.ndgwebdesign.parkCore.signs;
 
+import net.ndgwebdesign.parkCore.functions.UI.AttractionMenu;
 import net.ndgwebdesign.parkCore.objects.Attraction;
 import net.ndgwebdesign.parkCore.objects.AttractionStatus;
+import net.ndgwebdesign.parkCore.utils.ComponentUtil;
 import org.bukkit.Location;
 import org.bukkit.block.Sign;
+import org.bukkit.block.sign.Side;
+import org.bukkit.block.sign.SignSide;
 
-public class AttractionStatusSign {
+public final class AttractionStatusSign {
 
-    public static void update(Location loc, Attraction attraction) {
-
-        if (loc.getBlock().getState() instanceof Sign sign) {
-
-            AttractionStatus status = attraction.getStatus();
-            if (status == null)
-                status = AttractionStatus.CLOSED;
-
-            sign.setLine(0, "§6[ParkCore]");
-            sign.setLine(1, "§eAttraction");
-            sign.setLine(2, "§f" + attraction.getName());
-            sign.setLine(3, formatStatus(status));
-
-            sign.update(true);
-        }
+    private AttractionStatusSign() {
     }
 
-    private static String formatStatus(AttractionStatus status) {
-        return switch (status) {
-            case OPEN -> "§aOPEN";
-            case CLOSED -> "§cCLOSED";
-            case MAINTENANCE -> "§6MAINTENANCE";
-            default -> "§7UNKNOWN";
-        };
+    public static void update(Location loc, Attraction attraction) {
+        if (loc == null || loc.getWorld() == null || attraction == null) {
+            return;
+        }
+        if (!loc.getWorld().isChunkLoaded(loc.getBlockX() >> 4, loc.getBlockZ() >> 4)) {
+            return;
+        }
+
+        if (loc.getBlock().getState() instanceof Sign sign) {
+            AttractionStatus status = attraction.getStatus();
+            if (status == null) {
+                status = AttractionStatus.CLOSED;
+            }
+
+            SignSide front = sign.getSide(Side.FRONT);
+            front.line(0, ComponentUtil.legacy("&6[ParkCore]"));
+            front.line(1, ComponentUtil.legacy("&eAttraction"));
+            front.line(2, ComponentUtil.legacy("&f" + attraction.getName()));
+            front.line(3, ComponentUtil.legacy(AttractionMenu.formatStatus(status)));
+            sign.update(true);
+        }
     }
 }

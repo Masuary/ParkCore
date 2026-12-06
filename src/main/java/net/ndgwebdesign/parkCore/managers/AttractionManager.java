@@ -2,35 +2,60 @@ package net.ndgwebdesign.parkCore.managers;
 
 import net.ndgwebdesign.parkCore.objects.Attraction;
 
-import java.util.*;
+import java.util.Collection;
+import java.util.Collections;
+import java.util.Locale;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
-public class AttractionManager {
+public final class AttractionManager {
 
-    private static final Map<String, Attraction> attractions = new HashMap<>();
+    private static final Map<String, Attraction> attractions = new ConcurrentHashMap<>();
 
-    public static void addAttraction(Attraction attraction) {
-        attractions.put(attraction.getName().toLowerCase(), attraction);
+    private AttractionManager() {
     }
 
-    public static boolean exists(String name) {
-        return attractions.containsKey(name.toLowerCase());
+    public static void addAttraction(Attraction attraction) {
+        if (attraction == null || attraction.getName() == null) {
+            return;
+        }
+        attractions.put(attraction.getName().toLowerCase(Locale.ROOT), attraction);
     }
 
     public static Attraction getAttraction(String name) {
-        return attractions.get(name.toLowerCase());
+        if (name == null) {
+            return null;
+        }
+        return attractions.get(name.toLowerCase(Locale.ROOT));
+    }
+
+    public static boolean exists(String name) {
+        if (name == null) {
+            return false;
+        }
+        return attractions.containsKey(name.toLowerCase(Locale.ROOT));
     }
 
     public static void removeAttraction(String name) {
-        attractions.remove(name.toLowerCase());
+        if (name == null) {
+            return;
+        }
+        attractions.remove(name.toLowerCase(Locale.ROOT));
     }
 
     public static Collection<Attraction> getAll() {
         return Collections.unmodifiableCollection(attractions.values());
     }
 
-    public static List<Attraction> getAllAttractions() {
-        return new ArrayList<>(attractions.values());
+    public static Collection<Attraction> getAllAttractions() {
+        return getAll();
     }
 
+    public static int getAttractionCount() {
+        return attractions.size();
+    }
 
+    public static void clear() {
+        attractions.clear();
+    }
 }
